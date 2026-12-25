@@ -375,11 +375,13 @@ def ask_groq(prompt):
 
 def translate_ru(text):
     try:
-        url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ru&dt=t&q=" + urllib.parse.quote(text)
+        url = "https://api.mymemory.translated.net/get?q=" + urllib.parse.quote(text) + "&langpair=en|ru"
         data = json.loads(http(url, timeout=15))
-        return "".join(part[0] for part in data[0])
+        if data.get("responseStatus") == 200:
+            return data["responseData"]["translatedText"]
     except Exception:
-        return text
+        pass
+    return text
         
 def write_post(candidates, recent):
     prompt = build_prompt(candidates, recent)
