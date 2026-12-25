@@ -25,6 +25,8 @@ jobs:
           python-version: "3.12"
       - name: Install picture tools
         run: pip install Pillow
+      - name: Debug language
+        run: echo "POST_LANGUAGE is ${{ vars.POST_LANGUAGE }}"
       - name: Post one story
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
