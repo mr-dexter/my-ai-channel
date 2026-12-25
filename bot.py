@@ -292,7 +292,7 @@ useful for a broad audience (big launches, major research, industry moves,
 practical new tools). Avoid stories very similar to these recent posts:
 {recent}
 
-Then write the post in {language}:
+CRITICAL: Write the entire post and hook ONLY in {language}. Translate the story if needed. Do not use English words.:
 - First line: a catchy headline with one fitting emoji at the start.
 - 2 to 4 short sentences: what happened and why it matters.
 - Optionally one line starting with "💡" giving a practical takeaway.
@@ -349,7 +349,7 @@ def ask_gemini(prompt):
     for model in ([_GEMINI_MODEL] if _GEMINI_MODEL else gemini_models(key)):
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
         try:
-            out = json.loads(http(url, data, timeout=60))
+            out = json.loads(http(url, data, timeout=25))
         except urllib.error.HTTPError as e:
             last = e
             if e.code in (400, 404):  # model retired or not available to this key: try the next one
@@ -373,10 +373,17 @@ def ask_groq(prompt):
                           headers={"Authorization": f"Bearer {key}"}, timeout=60))
     return out["choices"][0]["message"]["content"]
 
-
+def translate_ru(text):
+    try:
+        url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ru&dt=t&q=" + urllib.parse.quote(text)
+        data = json.loads(http(url, timeout=15))
+        return "".join(part[0] for part in data[0])
+    except Exception:
+        return text
+        
 def write_post(candidates, recent):
     prompt = build_prompt(candidates, recent)
-    for name, fn in (("gemini", ask_gemini), ("groq", ask_groq)):
+    for name, fn in (("groq", ask_groq), ("gemini", ask_gemini)):
         for attempt in range(2):
             try:
                 raw = fn(prompt)
@@ -391,9 +398,13 @@ def write_post(candidates, recent):
                 print(f"{name} attempt {attempt + 1} failed: {e}", file=sys.stderr)
                 time.sleep(3)
     # No LLM available: post the newest story as-is so the channel never goes quiet.
+    # No LLM available: translate newest story so the channel stays in Russian.
     c = candidates[0]
+    title_ru = translate_ru(c["title"])
     summary = c["summary"][:400].rsplit(" ", 1)[0] + "…" if len(c["summary"]) > 400 else c["summary"]
-    return c, f"🤖 {c['title']}\n\n{summary}", {}
+    summary_ru = translate_ru(summary)
+    hook_ru = " ".join(title_ru.split()[:6]).upper()
+    return c, f"🤖 {title_ru}\n\n{summary_ru}", {"hook": hook_ru, "image_prompt": c["title"]}
 
 
 def telegram(method, data):
@@ -429,7 +440,8 @@ def send_telegram(text, link, cover, image_url):
     body = html.escape(text)
     if CHANNEL_SIGNATURE:
         body += f"\n\n{html.escape(CHANNEL_SIGNATURE)}"
-    button = {"inline_keyboard": [[{"text": "📖 Read full article", "url": link}]]}
+    btn_text = "📖 Читать полностью" if LANGUAGE.lower() in ("russian", "русский") else "📖 Read full article"
+    button = {"inline_keyboard": [[{"text": btn_text, "url": link}]]}
     photo = {"chat_id": chat, "caption": body, "parse_mode": "HTML", "reply_markup": button}
     if len(body) <= 1024:  # photo captions are limited to 1024 characters
         if cover:
